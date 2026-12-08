@@ -1,0 +1,1509 @@
+<!DOCTYPE html>
+<html lang="fr" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pointage Révisions Médicales — Dashboard</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Font Awesome pour icônes modernes -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Barres de défilement élégantes */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.4);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.7);
+    }
+    .editable-cell:hover {
+      background-color: rgba(99, 102, 241, 0.08);
+    }
+    .dark .editable-cell:hover {
+      background-color: rgba(99, 102, 241, 0.18);
+    }
+    /* Animation douce */
+    .fade-in {
+      animation: fadeIn 0.25s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased transition-colors duration-200 min-h-screen flex flex-col">
+
+  <!-- NOTIFICATION TOAST (Remplace alert) -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- MODALE DE CONFIRMATION PERSONNALISÉE -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl fade-in">
+      <div class="flex items-center gap-3 mb-3">
+        <div class="w-10 h-10 rounded-full bg-rose-100 dark:bg-rose-900/40 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+          <i class="fa-solid fa-triangle-exclamation"></i>
+        </div>
+        <h3 id="confirm-title" class="text-lg font-bold">Confirmation</h3>
+      </div>
+      <p id="confirm-message" class="text-sm text-slate-600 dark:text-slate-400 mb-6">Voulez-vous vraiment effectuer cette action ?</p>
+      <div class="flex justify-end gap-3">
+        <button id="confirm-cancel" class="px-4 py-2 rounded-xl text-sm font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition">Annuler</button>
+        <button id="confirm-ok" class="px-4 py-2 rounded-xl text-sm font-medium bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition">Confirmer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODALE CONFIGURATION GOOGLE SHEETS EN DIRECT -->
+  <div id="gsheet-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/65 backdrop-blur-sm p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-2xl w-full p-6 shadow-2xl fade-in max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <i class="fa-solid fa-table text-lg"></i>
+          </div>
+          <div>
+            <h3 class="text-lg font-bold text-slate-900 dark:text-white">Lier un fichier Google Sheets en direct</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Synchronisation bidirectionnelle instantanée • Changez de fichier quand vous voulez</p>
+          </div>
+        </div>
+        <button onclick="closeGSheetModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <div class="mt-5 space-y-5">
+        <!-- Champ URL Apps Script -->
+        <div>
+          <label for="gsheet-url-input" class="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-2">
+            URL de l'application Web Google Apps Script
+          </label>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input type="url" id="gsheet-url-input" placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+              class="flex-1 px-3.5 py-2.5 text-sm rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:border-emerald-500 focus:bg-white dark:focus:bg-slate-950 outline-none transition" />
+            <button onclick="connectGSheet()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition flex items-center justify-center gap-2 whitespace-nowrap">
+              <i class="fa-solid fa-plug"></i>
+              <span>Connecter &amp; Charger</span>
+            </button>
+          </div>
+          <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span id="gsheet-modal-status" class="text-slate-500 dark:text-slate-400">
+              Astuce : Pour changer de fichier, collez simplement l'URL d'un autre Google Sheet configuré.
+            </span>
+            <button id="disconnect-gsheet-btn" onclick="disconnectGSheet()" class="hidden text-rose-600 dark:text-rose-400 font-semibold hover:underline">
+              Déconnecter (revenir au mode local)
+            </button>
+          </div>
+          <div class="mt-2">
+            <button type="button" onclick="testGSheetInNewTab()" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-1.5">
+              <i class="fa-solid fa-arrow-up-right-from-square"></i>
+              <span>Tester l'URL dans un nouvel onglet (diagnostic)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Guide & Script Apps Script -->
+        <div class="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+              Code à coller dans Extensions → Apps Script
+            </span>
+            <button type="button" onclick="copyAppsScript()" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition flex items-center gap-1.5">
+              <i class="fa-regular fa-copy"></i>
+              <span>Copier le script</span>
+            </button>
+          </div>
+          <ol class="text-xs text-slate-600 dark:text-slate-400 space-y-1 mb-3 list-decimal list-inside">
+            <li>Sur votre Google Sheet, ouvrez <strong>Extensions → Apps Script</strong>.</li>
+            <li>Supprimez le code existant, collez le script ci-dessous et enregistrez (Ctrl+S).</li>
+            <li>Cliquez sur <strong>Déployer → Nouveau déploiement → Application Web</strong>.</li>
+            <li>Réglez <strong>Exécuter en tant que : Moi</strong> et <strong>Qui a accès : Tout le monde</strong>, puis copiez l'URL <code>/exec</code>.</li>
+          </ol>
+          <textarea id="apps-script-code" readonly rows="6" class="w-full p-2.5 text-[11px] font-mono rounded-lg bg-slate-900 text-emerald-300 border border-slate-700 outline-none select-all"></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- EN-TÊTE PRINCIPAL (NAVBAR) -->
+  <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 to-purple-600 text-white flex items-center justify-center shadow-md shadow-indigo-500/20 shrink-0">
+          <i class="fa-solid fa-graduation-cap text-lg"></i>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">Pointage Révisions</h1>
+            <button id="sync-status-badge" onclick="openGSheetModal()" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-400 transition">
+              <span id="sync-status-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+              <span id="sync-status-text">Mode local</span>
+            </button>
+            <button id="refresh-gsheet-btn" onclick="syncFromGSheet(true)" title="Actualiser depuis Google Sheets" class="hidden p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-indigo-600 transition text-xs">
+              <i id="refresh-gsheet-icon" class="fa-solid fa-arrows-rotate"></i>
+            </button>
+          </div>
+          <p id="header-subtitle" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Cliquez sur "Lier / Changer Google Sheet" pour synchroniser en direct</p>
+        </div>
+      </div>
+
+      <!-- Boutons d'actions -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="openGSheetModal()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition flex items-center gap-1.5">
+          <i class="fa-solid fa-link"></i>
+          <span>Lier / Changer Google Sheet</span>
+        </button>
+
+        <button onclick="exportCSV()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition flex items-center gap-1.5">
+          <i class="fa-solid fa-file-csv text-emerald-600"></i>
+          <span>Export CSV</span>
+        </button>
+
+        <button onclick="exportJSON()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition flex items-center gap-1.5">
+          <i class="fa-solid fa-download text-indigo-500"></i>
+          <span>Sauvegarde</span>
+        </button>
+
+        <label class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition flex items-center gap-1.5 cursor-pointer">
+          <i class="fa-solid fa-upload text-amber-500"></i>
+          <span>Importer</span>
+          <input type="file" accept=".json" onchange="importJSON(event)" class="hidden" />
+        </label>
+
+        <button onclick="confirmResetData()" title="Réinitialiser les données locales" class="p-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-rose-100 dark:bg-slate-800 dark:hover:bg-rose-950/60 text-slate-600 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 transition">
+          <i class="fa-solid fa-rotate-left"></i>
+        </button>
+
+        <button onclick="toggleTheme()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900 shadow-sm transition flex items-center gap-1.5">
+          <i id="theme-icon" class="fa-solid fa-moon"></i>
+          <span id="theme-label">Mode Sombre</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- CONTENU PRINCIPAL -->
+  <main class="max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-6 space-y-6 flex-1">
+    <!-- 1. CARTES DE STATISTIQUES GLOBALES -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+      <!-- Carte 1 : Progression Globale -->
+      <div class="!hidden bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Progression Globale</p>
+            <div class="mt-2 flex items-baseline gap-2">
+              <span id="stat-global-pct" class="hidden text-3xl font-extrabold text-slate-900 dark:text-white">0%</span>
+              <span id="stat-global-sub" class="hidden text-xs font-medium text-slate-500 dark:text-slate-400">0 / 0 passages</span>
+            </div>
+          </div>
+          <div class="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+            <i class="fa-solid fa-chart-line text-lg"></i>
+          </div>
+        </div>
+        <div class="mt-4">
+          <div class="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+            <div id="stat-global-bar" class="h-full bg-gradient-to-r from-indigo-500 to-purple-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Carte 2 : Items Révisés vs Non Révisés -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Items Entamés</p>
+            <div class="mt-2 flex items-baseline gap-2">
+              <span id="stat-items-started" class="text-3xl font-extrabold text-slate-900 dark:text-white">0</span>
+              <span id="stat-items-total" class="text-sm font-medium text-slate-500 dark:text-slate-400">/ 0 items</span>
+            </div>
+          </div>
+          <div class="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/70 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <i class="fa-solid fa-check-double text-lg"></i>
+          </div>
+        </div>
+        <div class="mt-4 flex items-center justify-between text-xs">
+          <span class="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-medium">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span id="stat-items-done-label">0 vus (≥1x)</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400 font-medium">
+            <span class="w-2 h-2 rounded-full bg-slate-300 dark:bg-slate-600"></span>
+            <span id="stat-items-todo-label">0 restants</span>
+          </span>
+        </div>
+      </div>
+
+      <!-- Carte 3 : Temps Total de Révision -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between">
+        <div class="flex items-start justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Temps Cumulé Renseigné</p>
+            <div class="mt-2 flex items-baseline gap-2">
+              <span id="stat-total-time" class="text-3xl font-extrabold text-slate-900 dark:text-white">0h 00m</span>
+            </div>
+          </div>
+          <div class="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+            <i class="fa-regular fa-clock text-lg"></i>
+          </div>
+        </div>
+        <p class="mt-4 text-xs text-slate-500 dark:text-slate-400 truncate" id="stat-time-sub">
+          Calculé automatiquement depuis la colonne "Tps révision"
+        </p>
+      </div>
+
+      <!-- Carte 4 : Mini-répartition par Matière -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between">
+        <div class="flex items-center justify-between mb-2">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Avancement par Pôle</p>
+          <button onclick="selectTab('ALL')" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">Voir bilan</button>
+        </div>
+        <div id="mini-subject-bars" class="space-y-1.5 max-h-24 overflow-y-auto pr-1">
+          <!-- Généré en JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. ONGLETS DES MATIÈRES (Mêmes onglets que l'Excel) -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+      <div class="border-b border-slate-200 dark:border-slate-800 px-3 pt-3 bg-slate-50/70 dark:bg-slate-900/50">
+        <div id="subject-tabs" class="flex items-center gap-1.5 overflow-x-auto pb-3 no-scrollbar">
+          <!-- Onglets injectés dynamiquement -->
+        </div>
+      </div>
+
+      <!-- BARRE D'OUTILS DU TABLEAU (Recherche, Filtres, Ajout) -->
+      <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white dark:bg-slate-900">
+        <div class="flex flex-wrap items-center gap-3">
+          <!-- Recherche -->
+          <div class="relative w-full sm:w-72">
+            <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+            <input type="text" id="search-input" oninput="renderTable()" placeholder="Rechercher un item, numéro, commentaire..."
+              class="w-full pl-9 pr-4 py-2 text-sm rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-950 outline-none transition" />
+          </div>
+
+          <!-- Filtres rapides -->
+          <div class="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl text-xs font-medium">
+            <button onclick="setFilter('all')" id="filter-all" class="filter-btn px-3 py-1.5 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition">Tous</button>
+            <button onclick="setFilter('todo')" id="filter-todo" class="filter-btn px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">Non révisés (0)</button>
+            <button onclick="setFilter('progress')" id="filter-progress" class="filter-btn px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">En cours (1-4)</button>
+            <button onclick="setFilter('mastered')" id="filter-mastered" class="filter-btn px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">Avancés (5+)</button>
+          </div>
+        </div>
+
+        <!-- Bouton Ajouter une ligne -->
+        <div class="flex items-center justify-between sm:justify-end gap-3">
+          <span id="table-count-badge" class="text-xs font-medium text-slate-500 dark:text-slate-400">0 lignes affichées</span>
+          <button id="add-row-btn" onclick="addNewRow()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm shadow-indigo-500/20 flex items-center gap-2 transition">
+            <i class="fa-solid fa-plus"></i>
+            <span>Ajouter un item</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- CONTENEUR DU TABLEAU OU DE LA VUE GLOBALE -->
+      <div id="view-container" class="overflow-x-auto">
+        <!-- Le tableau détaillé est rendu ici -->
+      </div>
+    </section>
+  </main>
+
+  <footer class="max-w-[1600px] w-full mx-auto px-6 py-4 text-center sm:text-left flex flex-col sm:flex-row items-center justify-between text-xs text-slate-400 dark:text-slate-500 border-t border-slate-200/60 dark:border-slate-800/60">
+    <p>Astuce : Cliquez sur les chiffres <strong>1 à 9</strong> pour pointer un passage de révision, et cliquez sur n'importe quel texte pour le modifier.</p>
+    <p class="mt-1 sm:mt-0">Données enregistrées automatiquement dans votre navigateur.</p>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 1. DONNÉES INITIALES EXTRAITES DU NOUVEAU FICHIER (Ophtalmo & structure med5)
+    // =========================================================================
+    const INITIAL_DATA = [
+      // --- OPHTALMO ---
+      { id: 'oph-1', subject: 'Ophtalmo', item: '85', title: 'Troubles de la réfraction', time: '', revs: [true, false, false, false, false, false, false, false, false], intensity: 'r', qcm1: 'college + Fiche', qcm2: '1+1', qcm3: '', comment: '' },
+      { id: 'oph-2', subject: 'Ophtalmo', item: '47', title: "Suivi d'un nourrisson", time: '', revs: [false, false, false, false, false, false, false, false, false], intensity: '', qcm1: '', qcm2: '', qcm3: '', comment: 'lire le cours activement' },
+      { id: 'oph-3', subject: 'Ophtalmo', item: '52', title: "Strabisme et amblyopie de l'enfant", time: '', revs: [false, false, false, false, false, false, false, false, false], intensity: '', qcm1: '', qcm2: '', qcm3: '', comment: '' },
+      { id: 'oph-4', subject: 'Ophtalmo', item: '102', title: 'Diplopie', time: '', revs: [false, false, false, false, false, false, false, false, false], intensity: '', qcm1: '', qcm2: '', qcm3: '', comment: '' },
+      { id: 'oph-5', subject: 'Ophtalmo', item: '83, 187', title: 'Infections et inflammations oculaires', time: '', revs: [false, false, false, false, false, false, false, false, false], intensity: '', qcm1: '', qcm2: '', qcm3: '', comment: '' },
+      { id: 'oph-6', subject: 'Ophtalmo', item: '81', title: 'Altération chronique de la vision', time: '', revs: [false, false, false, false, false, false, false, false, false], intensity: '', qcm1: '', qcm2: '', qcm3: '', comment: '' },
+      { id: 'oph-7', subject: 'Ophtalmo', item: '82', title: 'Altération aiguë de la vision', time: '', revs: [false, false, false, false, false, false, false, false, false], intensity: '', qcm1: '', qcm2: '', qcm3: '', comment: '' },
+      { id: 'oph-8', subject: 'Ophtalmo', item: '201', title: 'Prélèvement de cornée à but thérapeutique', time: '', revs: [false, false, false, false, false, false, false, false, false], intensity: '', qcm1: '', qcm2: '', qcm3: '', comment: '' },
+      { id: 'oph-9', subject: 'Ophtalmo', item: '201', title: 'Greffe de cornée', time: '', revs: [false, false, false, false, false, false, false, false, false], intensity: '', qcm1: '', qcm2: '', qcm3: '', comment: '' },
+      { id: 'oph-10', subject: 'Ophtalmo', item: '335', title: 'Traumatismes oculaires', time: '', revs: [false, false, false, false, false, false, false, false, false], intensity: '', qcm1: '', qcm2: '', qcm3: '', comment: '' },
+      { id: 'oph-11', subject: 'Ophtalmo', item: '335', title: 'Brûlures oculaires', time: '', revs: [false, false, false, false, false, false, false, false, false], intensity: '', qcm1: '', qcm2: '', qcm3: '', comment: '' },
+      { id: 'oph-12', subject: 'Ophtalmo', item: '81', title: 'Cataracte', time: '1h', revs: [true, false, false, false, false, false, false, false, false], intensity: 'n', qcm1: 'fiche', qcm2: '1', qcm3: '', comment: '' },
+      { id: 'oph-13', subject: 'Ophtalmo', item: '84', title: 'Glaucomes', time: '1h30', revs: [true, false, false, false, false, false, false, false, false], intensity: 'n', qcm1: 'fiche', qcm2: '', qcm3: '', comment: '' },
+      { id: 'oph-14', subject: 'Ophtalmo', item: '81, 82', title: "Dégénérescence maculaire liée à l'âge", time: '1h', revs: [true, false, false, false, false, false, false, false, false], intensity: 'r', qcm1: '', qcm2: '', qcm3: '', comment: '' },
+      { id: 'oph-15', subject: 'Ophtalmo', item: '82', title: '(OAR) et (NOIAA)', time: '', revs: [false, false, false, false, false, false, false, false, false], intensity: '', qcm1: '', qcm2: '', qcm3: '', comment: '' },
+      { id: 'oph-16', subject: 'Ophtalmo', item: '82, 224', title: 'oclusion veinteretinienne', time: '', revs: [false, false, false, false, false, false, false, false, false], intensity: '', qcm1: '', qcm2: '', qcm3: '', comment: '' },
+      { id: 'oph-17', subject: 'Ophtalmo', item: '86', title: 'Pathologie des paupières et des voies lacrymales', time: '', revs: [false, false, false, false, false, false, false, false, false], intensity: '', qcm1: '', qcm2: '', qcm3: '', comment: '' },
+      { id: 'oph-18', subject: 'Ophtalmo', item: '', title: 'semio oculaire', time: '', revs: [false, false, false, false, false, false, false, false, false], intensity: '', qcm1: '', qcm2: '', qcm3: '', comment: '' },
+      { id: 'oph-19', subject: 'Ophtalmo', item: '', title: 'partie 1', time: '1h', revs: [true, false, false, false, false, false, false, false, false], intensity: 'o', qcm1: '', qcm2: '', qcm3: '', comment: '' },
+      { id: 'oph-20', subject: 'Ophtalmo', item: '', title: 'SEP et oeil', time: '30min', revs: [true, false, false, false, false, false, false, false, false], intensity: 'r', qcm1: '', qcm2: '', qcm3: '', comment: '' },
+      { id: 'oph-21', subject: 'Ophtalmo', item: '', title: 'Retinopathie diabetique', time: '40min', revs: [true, false, false, false, false, false, false, false, false], intensity: 'n', qcm1: '', qcm2: '', qcm3: '', comment: '' },
+      { id: 'oph-22', subject: 'Ophtalmo', item: '', title: 'hyperthyroide', time: '', revs: [false, false, false, false, false, false, false, false, false], intensity: '', qcm1: '', qcm2: '', qcm3: '', comment: '' }
+    ];
+
+    const STORAGE_KEY = 'med_revisions_items_v2';
+    const THEME_KEY = 'med_revisions_theme_v2';
+    const GSHEET_URL_KEY = 'med_revisions_gsheet_url_v3';
+    // Google Sheet connecté automatiquement à chaque ouverture
+    const DEFAULT_GSHEET_URL = 'https://script.google.com/macros/s/AKfycbzKKnRT5LSJwlhe027bOGuyL1Mdi-Vk10GvK8nKiwPlp1a3VShMbE1d0wbtSq1MUHma/exec';
+
+    let items = [];
+    let subjectsList = [];
+    let currentTab = 'Ophtalmo';
+    let currentFilter = 'all';
+    let gsheetUrl = localStorage.getItem(GSHEET_URL_KEY) || DEFAULT_GSHEET_URL;
+    let connectedSheetName = '';
+
+    // Code Google Apps Script compatible avec tous les formats d'en-têtes (Item :, Ophtalmo/Item :, etc.) + support JSONP anti-CORS
+    const GOOGLE_APPS_SCRIPT_TEMPLATE = `// Code à coller dans Google Sheets : Extensions -> Apps Script
+function doGet(e) {
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheets = ss.getSheets();
+    const result = { ok: true, spreadsheetName: ss.getName(), subjects: [], items: [] };
+
+    sheets.forEach(sheet => {
+      const name = sheet.getName();
+      if (name.toLowerCase().startsWith('feuil')) return;
+      result.subjects.push(name);
+
+      const lastRow = sheet.getLastRow();
+      const lastCol = Math.max(sheet.getLastColumn(), 19);
+      if (lastRow < 2) return;
+
+      const data = sheet.getRange(1, 1, lastRow, lastCol).getDisplayValues();
+
+      // Détection automatique de la ligne d'en-tête
+      let headerIdx = 0;
+      for (let r = 0; r < Math.min(5, data.length); r++) {
+        const rowStr = data[r].join(' ').toLowerCase();
+        if (rowStr.includes('item') || rowStr.includes('titre') || rowStr.includes('tps')) {
+          headerIdx = r;
+          break;
+        }
+      }
+      if (headerIdx + 1 < data.length) {
+        const nextRowStr = data[headerIdx + 1].join(' ').toLowerCase();
+        if (nextRowStr.includes('revision') || (String(data[headerIdx + 1][3]).trim() === '1' && String(data[headerIdx + 1][4]).trim() === '2')) {
+          headerIdx = headerIdx + 1;
+        }
+      }
+
+      for (let r = headerIdx + 1; r < data.length; r++) {
+        const row = data[r];
+        const itemVal = String(row[0] || '').trim();
+        const titleVal = String(row[1] || '').trim();
+        if (!itemVal && !titleVal) continue;
+
+        const revs = [];
+        for (let c = 3; c <= 11; c++) {
+          const cell = String(row[c] || '').trim().toLowerCase();
+          revs.push(cell !== '' && cell !== 'false' && cell !== '0' && cell !== '-');
+        }
+
+        result.items.push({
+          id: name + '::' + (r + 1),
+          sheetRow: r + 1,
+          subject: name,
+          item: itemVal,
+          title: titleVal,
+          time: String(row[2] || '').trim(),
+          revs: revs,
+          intensity: String(row[13] || '').trim(),
+          qcm1: String(row[15] || '').trim(),
+          qcm2: String(row[16] || '').trim(),
+          qcm3: String(row[17] || '').trim(),
+          comment: String(row[18] || '').trim()
+        });
+      }
+    });
+
+    const jsonStr = JSON.stringify(result);
+    const callback = e && e.parameter ? e.parameter.callback : null;
+    if (callback) {
+      return ContentService.createTextOutput(callback + '(' + jsonStr + ');')
+        .setMimeType(ContentService.MimeType.JAVASCRIPT);
+    }
+    return ContentService.createTextOutput(jsonStr)
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    const errStr = JSON.stringify({ ok: false, error: err.toString() });
+    const callback = e && e.parameter ? e.parameter.callback : null;
+    if (callback) {
+      return ContentService.createTextOutput(callback + '(' + errStr + ');')
+        .setMimeType(ContentService.MimeType.JAVASCRIPT);
+    }
+    return ContentService.createTextOutput(errStr)
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  lock.tryLock(10000);
+  try {
+    const raw = e && e.postData ? e.postData.contents : '{}';
+    const payload = JSON.parse(raw);
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName(payload.subject);
+    if (!sheet) {
+      return ContentService.createTextOutput(JSON.stringify({ ok: false, error: 'Onglet introuvable : ' + payload.subject }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    if (payload.action === 'update') {
+      const r = Number(payload.sheetRow);
+      const item = payload.data;
+      sheet.getRange(r, 1).setValue(item.item || '');
+      sheet.getRange(r, 2).setValue(item.title || '');
+      sheet.getRange(r, 3).setValue(item.time || '');
+      for (let i = 0; i < 9; i++) {
+        sheet.getRange(r, 4 + i).setValue(item.revs[i] ? 'X' : '');
+      }
+      sheet.getRange(r, 14).setValue(item.intensity || '');
+      sheet.getRange(r, 16).setValue(item.qcm1 || '');
+      sheet.getRange(r, 17).setValue(item.qcm2 || '');
+      sheet.getRange(r, 18).setValue(item.qcm3 || '');
+      sheet.getRange(r, 19).setValue(item.comment || '');
+      return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    if (payload.action === 'add') {
+      const item = payload.data;
+      const newRow = Math.max(sheet.getLastRow(), 2) + 1;
+      sheet.getRange(newRow, 1).setValue(item.item || '');
+      sheet.getRange(newRow, 2).setValue(item.title || '');
+      sheet.getRange(newRow, 3).setValue(item.time || '');
+      sheet.getRange(newRow, 14).setValue(item.intensity || '');
+      sheet.getRange(newRow, 16).setValue(item.qcm1 || '');
+      sheet.getRange(newRow, 17).setValue(item.qcm2 || '');
+      sheet.getRange(newRow, 18).setValue(item.qcm3 || '');
+      sheet.getRange(newRow, 19).setValue(item.comment || '');
+      return ContentService.createTextOutput(JSON.stringify({ ok: true, sheetRow: newRow })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    if (payload.action === 'delete') {
+      sheet.deleteRow(Number(payload.sheetRow));
+      return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: 'Action inconnue' })).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } finally {
+    lock.releaseLock();
+  }
+}`;
+
+    // =========================================================================
+    // 2. INITIALISATION & SYNCHRONISATION GOOGLE SHEETS
+    // =========================================================================
+    function rebuildSubjectsFromItems() {
+      const unique = [];
+      items.forEach(i => {
+        if (i.subject && !unique.includes(i.subject)) {
+          unique.push(i.subject);
+        }
+      });
+      subjectsList = unique.length > 0 ? unique : ['Ophtalmo'];
+      if (!subjectsList.includes(currentTab) && currentTab !== 'ALL') {
+        currentTab = subjectsList[0];
+      }
+    }
+
+    function init() {
+      // Thème clair / sombre
+      const savedTheme = localStorage.getItem(THEME_KEY);
+      if (savedTheme === 'dark') {
+        document.documentElement.classList.remove('light');
+        document.documentElement.classList.add('dark');
+      }
+      updateThemeButton();
+
+      // Remplir le textarea avec le modèle de script Google Apps Script
+      const scriptArea = document.getElementById('apps-script-code');
+      if (scriptArea) {
+        scriptArea.value = GOOGLE_APPS_SCRIPT_TEMPLATE;
+      }
+
+      // Chargement des données locales initiales
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        items = raw ? JSON.parse(raw) : JSON.parse(JSON.stringify(INITIAL_DATA));
+        if (!Array.isArray(items) || items.length === 0) {
+          items = JSON.parse(JSON.stringify(INITIAL_DATA));
+        }
+      } catch (e) {
+        items = JSON.parse(JSON.stringify(INITIAL_DATA));
+      }
+
+      rebuildSubjectsFromItems();
+      renderTabs();
+      updateStats();
+      renderTable();
+
+      if (gsheetUrl) {
+        syncFromGSheet(false);
+      } else {
+        updateSyncUI('local', 'Mode local');
+      }
+    }
+
+    function testGSheetInNewTab() {
+      const val = document.getElementById('gsheet-url-input').value.trim() || gsheetUrl;
+      if (!val) {
+        showToast('Collez d’abord une URL dans le champ ci-dessus.', 'error');
+        return;
+      }
+      window.open(val, '_blank', 'noopener,noreferrer');
+    }
+
+    function fetchViaJSONP(url) {
+      return new Promise((resolve, reject) => {
+        const cbName = 'gsheet_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+        const script = document.createElement('script');
+        const timeout = setTimeout(() => {
+          cleanup();
+          reject(new Error('Délai dépassé : vérifiez l’URL /exec et les autorisations "Tout le monde".'));
+        }, 12000);
+
+        function cleanup() {
+          clearTimeout(timeout);
+          delete window[cbName];
+          if (script.parentNode) script.parentNode.removeChild(script);
+        }
+
+        window[cbName] = (data) => {
+          cleanup();
+          resolve(data);
+        };
+
+        script.onerror = () => {
+          cleanup();
+          reject(new Error('Impossible de joindre Google Apps Script (vérifiez que le fichier est bien un Google Sheet et déployé pour "Tout le monde").'));
+        };
+
+        const sep = url.includes('?') ? '&' : '?';
+        script.src = `${url}${sep}callback=${cbName}&t=${Date.now()}`;
+        document.body.appendChild(script);
+      });
+    }
+
+    async function syncFromGSheet(notify = true) {
+      if (!gsheetUrl) return;
+      const refreshIcon = document.getElementById('refresh-gsheet-icon');
+      if (refreshIcon) refreshIcon.classList.add('fa-spin');
+      updateSyncUI('syncing', 'Chargement Google Sheet...');
+
+      try {
+        let data = null;
+        try {
+          const separator = gsheetUrl.includes('?') ? '&' : '?';
+          const response = await fetch(`${gsheetUrl}${separator}t=${Date.now()}`, {
+            method: 'GET',
+            redirect: 'follow'
+          });
+          if (!response.ok) throw new Error('Erreur HTTP ' + response.status);
+          const rawText = await response.text();
+          if (rawText.trim().startsWith('<')) {
+            throw new Error('ACCES_REFUSE_HTML');
+          }
+          data = JSON.parse(rawText);
+        } catch (fetchErr) {
+          if (fetchErr.message === 'ACCES_REFUSE_HTML') throw fetchErr;
+          data = await fetchViaJSONP(gsheetUrl);
+        }
+
+        if (data && data.ok === false) {
+          throw new Error(data.error || 'Erreur script Google');
+        }
+
+        if (data && Array.isArray(data.items)) {
+          items = data.items;
+          connectedSheetName = data.spreadsheetName || 'Google Sheet';
+          if (Array.isArray(data.subjects) && data.subjects.length > 0) {
+            subjectsList = data.subjects;
+            if (!subjectsList.includes(currentTab) && currentTab !== 'ALL') {
+              currentTab = subjectsList[0];
+            }
+          } else {
+            rebuildSubjectsFromItems();
+          }
+          saveData();
+          renderTabs();
+          updateStats();
+          renderTable();
+          updateSyncUI('connected', `En direct : ${connectedSheetName}`);
+          if (notify) showToast(`Synchronisé avec "${connectedSheetName}" (${items.length} lignes)`, 'success');
+        } else {
+          throw new Error('Structure JSON inattendue');
+        }
+      } catch (err) {
+        updateSyncUI('error', 'Erreur de synchro');
+        if (err.message === 'ACCES_REFUSE_HTML') {
+          showToast('Accès refusé par Google : redéployez le script avec "Qui a accès : Tout le monde".', 'error');
+        } else {
+          showToast('Connexion impossible : ' + err.message, 'error');
+        }
+      } finally {
+        if (refreshIcon) refreshIcon.classList.remove('fa-spin');
+      }
+    }
+
+    async function pushChangeToGSheet(action, item, extra = {}) {
+      if (!gsheetUrl) return;
+      updateSyncUI('syncing', 'Enregistrement...');
+      const bodyPayload = JSON.stringify({
+        action,
+        subject: item.subject,
+        sheetRow: item.sheetRow,
+        data: item,
+        ...extra
+      });
+
+      try {
+        const res = await fetch(gsheetUrl, {
+          method: 'POST',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: bodyPayload
+        });
+        const rawText = await res.text();
+        if (rawText.trim().startsWith('<')) {
+          throw new Error('Accès refusé (vérifiez "Tout le monde" dans le déploiement)');
+        }
+        const result = JSON.parse(rawText);
+        if (result && result.ok) {
+          if (action === 'add' && result.sheetRow) {
+            item.sheetRow = result.sheetRow;
+            item.id = `${item.subject}::${result.sheetRow}`;
+            saveData();
+          }
+          if (action === 'delete') {
+            await syncFromGSheet(false);
+            return;
+          }
+          updateSyncUI('connected', `En direct : ${connectedSheetName || 'Google Sheet'}`);
+        } else {
+          throw new Error(result.error || 'Échec écriture');
+        }
+      } catch (err) {
+        try {
+          await fetch(gsheetUrl, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: bodyPayload
+          });
+          if (action === 'add' || action === 'delete') {
+            setTimeout(() => syncFromGSheet(false), 1200);
+          } else {
+            updateSyncUI('connected', `En direct : ${connectedSheetName || 'Google Sheet'}`);
+          }
+        } catch (fallbackErr) {
+          updateSyncUI('error', 'Erreur sauvegarde');
+          showToast('Erreur lors de l’envoi vers Google Sheets : ' + err.message, 'error');
+        }
+      }
+    }
+
+    function updateSyncUI(state, text) {
+      const badge = document.getElementById('sync-status-badge');
+      const dot = document.getElementById('sync-status-dot');
+      const label = document.getElementById('sync-status-text');
+      const refreshBtn = document.getElementById('refresh-gsheet-btn');
+      const disconnectBtn = document.getElementById('disconnect-gsheet-btn');
+      const subtitle = document.getElementById('header-subtitle');
+
+      if (!badge || !dot || !label) return;
+      label.textContent = text;
+
+      if (state === 'connected') {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:border-emerald-400 transition';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        refreshBtn.classList.remove('hidden');
+        disconnectBtn.classList.remove('hidden');
+        subtitle.textContent = connectedSheetName
+          ? `Fichier lié en direct : "${connectedSheetName}" • Chaque modification met à jour Google Sheets`
+          : 'Synchronisé en direct avec votre fichier Google Sheets';
+      } else if (state === 'syncing') {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300 border border-amber-200 dark:border-amber-800 transition';
+        dot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-ping';
+        refreshBtn.classList.remove('hidden');
+      } else if (state === 'error') {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300 border border-rose-200 dark:border-rose-800 transition';
+        dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+        refreshBtn.classList.remove('hidden');
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-400 transition';
+        dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+        refreshBtn.classList.add('hidden');
+        disconnectBtn.classList.add('hidden');
+        subtitle.textContent = 'Cliquez sur "Lier / Changer Google Sheet" pour synchroniser en direct';
+      }
+    }
+
+    function openGSheetModal() {
+      const modal = document.getElementById('gsheet-modal');
+      document.getElementById('gsheet-url-input').value = gsheetUrl;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeGSheetModal() {
+      const modal = document.getElementById('gsheet-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function copyAppsScript() {
+      const textarea = document.getElementById('apps-script-code');
+      textarea.select();
+      document.execCommand('copy');
+      showToast('Code Google Apps Script copié dans le presse-papiers !', 'success');
+    }
+
+    async function connectGSheet() {
+      const input = document.getElementById('gsheet-url-input').value.trim();
+      if (!input || !input.includes('script.google.com/macros/')) {
+        showToast('Collez une URL Google Apps Script valide (https://script.google.com/macros/s/.../exec)', 'error');
+        return;
+      }
+      if (input.endsWith('/dev')) {
+        showToast('Utilisez l’URL de déploiement se terminant par /exec (et non /dev)', 'error');
+        return;
+      }
+      gsheetUrl = input;
+      localStorage.setItem(GSHEET_URL_KEY, gsheetUrl);
+      closeGSheetModal();
+      await syncFromGSheet(true);
+    }
+
+    function disconnectGSheet() {
+      gsheetUrl = '';
+      connectedSheetName = '';
+      localStorage.removeItem(GSHEET_URL_KEY);
+      document.getElementById('gsheet-url-input').value = '';
+      updateSyncUI('local', 'Mode local');
+      closeGSheetModal();
+      showToast('Déconnecté de Google Sheets (retour au stockage local)', 'info');
+    }
+
+    function toggleTheme() {
+      const html = document.documentElement;
+      const isDark = html.classList.contains('dark');
+      if (isDark) {
+        html.classList.remove('dark');
+        html.classList.add('light');
+        localStorage.setItem(THEME_KEY, 'light');
+      } else {
+        html.classList.remove('light');
+        html.classList.add('dark');
+        localStorage.setItem(THEME_KEY, 'dark');
+      }
+      updateThemeButton();
+    }
+
+    function updateThemeButton() {
+      const isDark = document.documentElement.classList.contains('dark');
+      const icon = document.getElementById('theme-icon');
+      const label = document.getElementById('theme-label');
+      if (icon && label) {
+        icon.className = isDark ? 'fa-solid fa-sun text-amber-500' : 'fa-solid fa-moon';
+        label.textContent = isDark ? 'Mode Clair' : 'Mode Sombre';
+      }
+    }
+
+    function saveData() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    }
+
+    // =========================================================================
+    // 3. CALCULS & STATISTIQUES
+    // =========================================================================
+    function getRevCount(item) {
+      if (!item || !Array.isArray(item.revs)) return 0;
+      return item.revs.filter(Boolean).length;
+    }
+
+    function getItemPct(item) {
+      return Math.round((getRevCount(item) / 9) * 100);
+    }
+
+    function parseMinutes(str) {
+      if (!str) return 0;
+      const clean = String(str).toLowerCase().replace(',', '.').trim();
+      let totalMins = 0;
+      const hMatch = clean.match(/(\d+(?:\.\d+)?)\s*h/);
+      const mMatch = clean.match(/(\d+)\s*(?:min|m\b)/);
+      if (hMatch) {
+        totalMins += Math.round(parseFloat(hMatch[1]) * 60);
+        const afterH = clean.split('h')[1] || '';
+        const trailingDigits = afterH.match(/^\s*(\d+)/);
+        if (trailingDigits && !mMatch) {
+          totalMins += parseInt(trailingDigits[1], 10);
+        }
+      }
+      if (mMatch) {
+        totalMins += parseInt(mMatch[1], 10);
+      }
+      if (!hMatch && !mMatch && /^\d+$/.test(clean)) {
+        totalMins += parseInt(clean, 10);
+      }
+      return totalMins;
+    }
+
+    function formatMinutes(totalMins) {
+      const h = Math.floor(totalMins / 60);
+      const m = totalMins % 60;
+      return `${h}h ${String(m).padStart(2, '0')}m`;
+    }
+
+    function updateStats() {
+      const totalItems = items.length;
+      const maxPassages = totalItems * 9;
+      const donePassages = items.reduce((acc, i) => acc + getRevCount(i), 0);
+      const globalPct = maxPassages > 0 ? Math.round((donePassages / maxPassages) * 100) : 0;
+
+      const startedItems = items.filter(i => getRevCount(i) > 0).length;
+      const todoItems = totalItems - startedItems;
+      const totalMins = items.reduce((acc, i) => acc + parseMinutes(i.time), 0);
+
+      document.getElementById('stat-global-pct').textContent = `${globalPct}%`;
+      document.getElementById('stat-global-sub').textContent = `${donePassages} / ${maxPassages} passages`;
+      document.getElementById('stat-global-bar').style.width = `${globalPct}%`;
+
+      document.getElementById('stat-items-started').textContent = startedItems;
+      document.getElementById('stat-items-total').textContent = `/ ${totalItems} items`;
+      document.getElementById('stat-items-done-label').textContent = `${startedItems} vus (≥1x)`;
+      document.getElementById('stat-items-todo-label').textContent = `${todoItems} restants`;
+
+      document.getElementById('stat-total-time').textContent = formatMinutes(totalMins);
+
+      // Mini-barres par matière
+      const miniContainer = document.getElementById('mini-subject-bars');
+      miniContainer.innerHTML = subjectsList.map(subj => {
+        const subItems = items.filter(i => i.subject === subj);
+        const subMax = subItems.length * 9;
+        const subDone = subItems.reduce((acc, i) => acc + getRevCount(i), 0);
+        const pct = subMax > 0 ? Math.round((subDone / subMax) * 100) : 0;
+        return `
+          <div onclick="selectTab('${escapeHtml(subj)}')" class="cursor-pointer group flex items-center gap-2 text-xs">
+            <span class="w-24 truncate text-slate-600 dark:text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 font-medium">${escapeHtml(subj)}</span>
+            <div class="flex-1 h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div class="h-full bg-indigo-500 rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+            </div>
+            <span class="w-8 text-right font-semibold text-slate-700 dark:text-slate-300">${pct}%</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 4. ONGLETS & FILTRES
+    // =========================================================================
+    function renderTabs() {
+      const container = document.getElementById('subject-tabs');
+      const allTabs = [...subjectsList, 'ALL'];
+
+      container.innerHTML = allTabs.map(tab => {
+        const isActive = currentTab === tab;
+        const label = tab === 'ALL' ? 'Vue Globale / Bilan' : tab;
+        const count = tab === 'ALL'
+          ? items.length
+          : items.filter(i => i.subject === tab).length;
+
+        const baseClasses = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap flex items-center gap-2 transition cursor-pointer';
+        const stateClasses = isActive
+          ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-500/20'
+          : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white';
+
+        const badgeClasses = isActive
+          ? 'bg-indigo-500 text-white'
+          : 'bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-400';
+
+        const icon = tab === 'ALL' ? '<i class="fa-solid fa-layer-group"></i>' : '';
+
+        return `
+          <button onclick="selectTab('${escapeHtml(tab)}')" class="${baseClasses} ${stateClasses}">
+            ${icon}
+            <span>${escapeHtml(label)}</span>
+            <span class="px-1.5 py-0.5 rounded-md text-[11px] font-bold ${badgeClasses}">${count}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectTab(tab) {
+      currentTab = tab;
+      const addBtn = document.getElementById('add-row-btn');
+      if (addBtn) {
+        addBtn.style.display = tab === 'ALL' ? 'none' : 'flex';
+      }
+      renderTabs();
+      renderTable();
+    }
+
+    function setFilter(filter) {
+      currentFilter = filter;
+      document.querySelectorAll('.filter-btn').forEach(btn => {
+        btn.className = 'filter-btn px-3 py-1.5 rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
+      });
+      const activeBtn = document.getElementById(`filter-${filter}`);
+      if (activeBtn) {
+        activeBtn.className = 'filter-btn px-3 py-1.5 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition';
+      }
+      renderTable();
+    }
+
+    // =========================================================================
+    // 5. RENDU DU TABLEAU PRINCIPAL & DE LA VUE GLOBALE
+    // =========================================================================
+    function getIntensityBadge(val) {
+      const v = (val || '').trim().toLowerCase();
+      if (v === 'o') {
+        return { label: 'O', title: 'Orange (en cours)', cls: 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/80 dark:text-amber-300 dark:border-amber-700' };
+      }
+      if (v === 'r') {
+        return { label: 'R', title: 'Rouge (à revoir en priorité)', cls: 'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950/80 dark:text-rose-300 dark:border-rose-700' };
+      }
+      if (v === 'n') {
+        return { label: 'N', title: 'Noir / Difficile', cls: 'bg-slate-800 text-white border-slate-700 dark:bg-slate-700 dark:text-slate-100 dark:border-slate-500' };
+      }
+      if (v === 'v') {
+        return { label: 'V', title: 'Vert (maîtrisé)', cls: 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-700' };
+      }
+      if (val) {
+        return { label: escapeHtml(val), title: 'Intensité personnalisée', cls: 'bg-indigo-100 text-indigo-800 border-indigo-300 dark:bg-indigo-950/80 dark:text-indigo-300 dark:border-indigo-700' };
+      }
+      return { label: '—', title: 'Cliquer pour définir l’intensité (clic droit pour texte libre)', cls: 'bg-slate-100 text-slate-400 border-slate-200 dark:bg-slate-800 dark:text-slate-500 dark:border-slate-700' };
+    }
+
+    function renderTable() {
+      const container = document.getElementById('view-container');
+      const searchQuery = (document.getElementById('search-input').value || '').toLowerCase().trim();
+
+      if (currentTab === 'ALL') {
+        renderGlobalOverview(container, searchQuery);
+        return;
+      }
+
+      const filtered = items.filter(item => {
+        if (item.subject !== currentTab) return false;
+        const revCount = getRevCount(item);
+        if (currentFilter === 'todo' && revCount !== 0) return false;
+        if (currentFilter === 'progress' && (revCount < 1 || revCount > 4)) return false;
+        if (currentFilter === 'mastered' && revCount < 5) return false;
+
+        if (searchQuery) {
+          const hay = `${item.item} ${item.title} ${item.comment} ${item.qcm1} ${item.qcm2} ${item.qcm3}`.toLowerCase();
+          if (!hay.includes(searchQuery)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById('table-count-badge').textContent = `${filtered.length} ligne${filtered.length > 1 ? 's' : ''} affichée${filtered.length > 1 ? 's' : ''}`;
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="p-12 text-center">
+            <div class="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 mx-auto flex items-center justify-center mb-3">
+              <i class="fa-regular fa-folder-open text-xl"></i>
+            </div>
+            <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">Aucun item trouvé</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Modifiez votre recherche ou ajoutez un nouvel item.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = `
+        <table class="w-full text-left border-collapse min-w-[1180px]">
+          <thead>
+            <tr class="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <th class="py-3 px-3 w-28">Item / Date</th>
+              <th class="py-3 px-3 min-w-[260px]">Titre du cours / Item</th>
+              <th class="py-3 px-2 w-24 text-center">Tps Rév.</th>
+              <th class="py-3 px-2 text-center" colspan="9">Passages de révision (1 à 9)</th>
+              <th class="py-3 px-2 w-16 text-center">Bilan</th>
+              <th class="py-3 px-2 w-16 text-center" title="Clic : faire défiler (O/R/N/V) • Clic droit : saisie libre">Int.</th>
+              <th class="py-3 px-3 w-36">Progression</th>
+              <th class="py-3 px-2 w-20 text-center">QCM 1</th>
+              <th class="py-3 px-2 w-20 text-center">QCM 2</th>
+              <th class="py-3 px-2 w-24 text-center">Obs QC</th>
+              <th class="py-3 px-3 w-44">Commentaire</th>
+              <th class="py-3 px-2 w-10 text-center"></th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs">
+            ${filtered.map(item => {
+              const revCount = getRevCount(item);
+              const pct = getItemPct(item);
+              const badge = getIntensityBadge(item.intensity);
+              const barColor = pct >= 66 ? 'bg-emerald-500' : pct >= 33 ? 'bg-indigo-500' : pct > 0 ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-700';
+
+              return `
+                <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition group">
+                  <!-- Item / Date -->
+                  <td onclick="editCell(this, '${item.id}', 'item')" class="editable-cell py-2.5 px-3 font-semibold text-indigo-600 dark:text-indigo-400 cursor-pointer rounded-l-lg align-middle">
+                    ${item.item ? escapeHtml(item.item) : '<span class="text-slate-300 dark:text-slate-600 italic">—</span>'}
+                  </td>
+
+                  <!-- Titre -->
+                  <td onclick="editCell(this, '${item.id}', 'title', true)" class="editable-cell py-2.5 px-3 font-medium text-slate-800 dark:text-slate-200 cursor-pointer leading-snug align-middle">
+                    ${item.title ? escapeHtml(item.title) : '<span class="text-slate-300 dark:text-slate-600 italic">Cliquer pour éditer...</span>'}
+                  </td>
+
+                  <!-- Temps -->
+                  <td onclick="editCell(this, '${item.id}', 'time')" class="editable-cell py-2.5 px-2 text-center text-slate-600 dark:text-slate-400 cursor-pointer align-middle">
+                    ${item.time ? `<span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-medium">${escapeHtml(item.time)}</span>` : '<span class="text-slate-300 dark:text-slate-600">—</span>'}
+                  </td>
+
+                  <!-- Cases 1 à 9 -->
+                  ${item.revs.map((checked, idx) => `
+                    <td class="py-2 px-0.5 text-center align-middle">
+                      <button onclick="toggleRevision('${item.id}', ${idx})"
+                        title="Passage ${idx + 1}"
+                        class="w-6 h-6 rounded-lg text-[11px] font-bold transition transform active:scale-90 ${
+                          checked
+                            ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-500/30 hover:bg-indigo-700'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700'
+                        }">
+                        ${idx + 1}
+                      </button>
+                    </td>
+                  `).join('')}
+
+                  <!-- Bilan (/9) -->
+                  <td class="py-2.5 px-2 text-center font-bold text-slate-700 dark:text-slate-300 align-middle">
+                    ${revCount}<span class="text-slate-400 font-normal">/9</span>
+                  </td>
+
+                  <!-- Intensité du savoir -->
+                  <td class="py-2.5 px-2 text-center align-middle">
+                    <button onclick="cycleIntensity('${item.id}')" oncontextmenu="editIntensityCustom(event, '${item.id}')"
+                      title="${badge.title}"
+                      class="w-7 h-7 rounded-lg border text-xs font-extrabold transition hover:scale-105 ${badge.cls}">
+                      ${badge.label}
+                    </button>
+                  </td>
+
+                  <!-- Barre de progression visuelle -->
+                  <td class="py-2.5 px-3 align-middle">
+                    <div class="flex items-center gap-2">
+                      <div class="flex-1 h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                        <div class="h-full ${barColor} rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+                      </div>
+                      <span class="w-9 text-right font-bold text-[11px] text-slate-600 dark:text-slate-300">${pct}%</span>
+                    </div>
+                  </td>
+
+                  <!-- QCM 1 -->
+                  <td onclick="editCell(this, '${item.id}', 'qcm1')" class="editable-cell py-2.5 px-2 text-center text-slate-700 dark:text-slate-300 cursor-pointer align-middle">
+                    ${item.qcm1 ? escapeHtml(item.qcm1) : '<span class="text-slate-300 dark:text-slate-600">—</span>'}
+                  </td>
+
+                  <!-- QCM 2 -->
+                  <td onclick="editCell(this, '${item.id}', 'qcm2')" class="editable-cell py-2.5 px-2 text-center text-slate-700 dark:text-slate-300 cursor-pointer align-middle">
+                    ${item.qcm2 ? escapeHtml(item.qcm2) : '<span class="text-slate-300 dark:text-slate-600">—</span>'}
+                  </td>
+
+                  <!-- Obs QC -->
+                  <td onclick="editCell(this, '${item.id}', 'qcm3')" class="editable-cell py-2.5 px-2 text-center text-slate-700 dark:text-slate-300 cursor-pointer align-middle">
+                    ${item.qcm3 ? escapeHtml(item.qcm3) : '<span class="text-slate-300 dark:text-slate-600">—</span>'}
+                  </td>
+
+                  <!-- Commentaire -->
+                  <td onclick="editCell(this, '${item.id}', 'comment', true)" class="editable-cell py-2.5 px-3 text-slate-600 dark:text-slate-400 cursor-pointer align-middle">
+                    ${item.comment ? escapeHtml(item.comment) : '<span class="text-slate-300 dark:text-slate-600 italic">Note...</span>'}
+                  </td>
+
+                  <!-- Supprimer -->
+                  <td class="py-2.5 px-2 text-center align-middle">
+                    <button onclick="confirmDeleteRow('${item.id}')" title="Supprimer la ligne"
+                      class="p-1.5 rounded-lg text-slate-300 hover:text-rose-600 hover:bg-rose-50 dark:text-slate-600 dark:hover:text-rose-400 dark:hover:bg-rose-950/50 transition opacity-60 group-hover:opacity-100">
+                      <i class="fa-regular fa-trash-can"></i>
+                    </button>
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function renderGlobalOverview(container, searchQuery) {
+      document.getElementById('table-count-badge').textContent = `${subjectsList.length} matières synthétisées`;
+
+      const summaryRows = subjectsList.map(subj => {
+        const subItems = items.filter(i => i.subject === subj);
+        const total = subItems.length;
+        const started = subItems.filter(i => getRevCount(i) > 0).length;
+        const passages = subItems.reduce((acc, i) => acc + getRevCount(i), 0);
+        const maxPassages = total * 9;
+        const pct = maxPassages > 0 ? Math.round((passages / maxPassages) * 100) : 0;
+        const mins = subItems.reduce((acc, i) => acc + parseMinutes(i.time), 0);
+        return { subj, total, started, passages, maxPassages, pct, mins };
+      }).filter(r => !searchQuery || r.subj.toLowerCase().includes(searchQuery));
+
+      container.innerHTML = `
+        <table class="w-full text-left border-collapse min-w-[700px]">
+          <thead>
+            <tr class="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <th class="py-3.5 px-5">Matière / Onglet</th>
+              <th class="py-3.5 px-4 text-center">Items totaux</th>
+              <th class="py-3.5 px-4 text-center">Items entamés</th>
+              <th class="py-3.5 px-4 text-center">Passages cumulés</th>
+              <th class="py-3.5 px-4 text-center">Temps cumulé</th>
+              <th class="py-3.5 px-5 w-64">Avancement global</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800/80 text-sm">
+            ${summaryRows.map(r => `
+              <tr onclick="selectTab('${escapeHtml(r.subj)}')" class="cursor-pointer hover:bg-indigo-50/50 dark:hover:bg-slate-800/60 transition">
+                <td class="py-3.5 px-5 font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
+                  <span class="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
+                  ${escapeHtml(r.subj)}
+                </td>
+                <td class="py-3.5 px-4 text-center font-medium text-slate-600 dark:text-slate-400">${r.total}</td>
+                <td class="py-3.5 px-4 text-center font-semibold text-emerald-600 dark:text-emerald-400">${r.started} / ${r.total}</td>
+                <td class="py-3.5 px-4 text-center font-medium text-slate-700 dark:text-slate-300">${r.passages} / ${r.maxPassages}</td>
+                <td class="py-3.5 px-4 text-center text-slate-600 dark:text-slate-400">${formatMinutes(r.mins)}</td>
+                <td class="py-3.5 px-5">
+                  <div class="flex items-center gap-3">
+                    <div class="flex-1 h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                      <div class="h-full bg-gradient-to-r from-indigo-500 to-purple-500 rounded-full" style="width: ${r.pct}%"></div>
+                    </div>
+                    <span class="w-10 text-right font-bold text-xs text-slate-800 dark:text-slate-200">${r.pct}%</span>
+                  </div>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    // =========================================================================
+    // 6. ÉDITION INTERACTIVE DES CELLULES & PASSAGES
+    // =========================================================================
+    function toggleRevision(id, index) {
+      const item = items.find(i => i.id === id);
+      if (!item) return;
+      item.revs[index] = !item.revs[index];
+      saveData();
+      updateStats();
+      renderTable();
+      pushChangeToGSheet('update', item);
+    }
+
+    function cycleIntensity(id) {
+      const item = items.find(i => i.id === id);
+      if (!item) return;
+      const order = ['', 'o', 'r', 'n', 'v'];
+      const current = (item.intensity || '').trim().toLowerCase();
+      const idx = order.indexOf(current);
+      item.intensity = idx === -1 ? 'o' : order[(idx + 1) % order.length];
+      saveData();
+      renderTable();
+      pushChangeToGSheet('update', item);
+    }
+
+    function editIntensityCustom(event, id) {
+      event.preventDefault();
+      const item = items.find(i => i.id === id);
+      if (!item) return;
+      const btn = event.currentTarget;
+      const td = btn.parentElement;
+      const currentVal = item.intensity || '';
+
+      td.innerHTML = `<input type="text" maxlength="4" value="${escapeHtml(currentVal)}"
+        class="w-12 px-1.5 py-1 text-center text-xs font-bold rounded-lg bg-white dark:bg-slate-950 border border-indigo-500 outline-none" />`;
+      const input = td.querySelector('input');
+      input.focus();
+      input.select();
+
+      const commit = () => {
+        item.intensity = input.value.trim();
+        saveData();
+        renderTable();
+        pushChangeToGSheet('update', item);
+      };
+      input.addEventListener('blur', commit);
+      input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') input.blur();
+        if (e.key === 'Escape') renderTable();
+      });
+    }
+
+    function editCell(td, id, field, multiline = false) {
+      if (td.querySelector('input, textarea')) return;
+      const item = items.find(i => i.id === id);
+      if (!item) return;
+
+      const currentVal = item[field] || '';
+      if (multiline) {
+        td.innerHTML = `<textarea rows="2" class="w-full px-2 py-1 text-xs rounded-lg bg-white dark:bg-slate-950 border border-indigo-500 outline-none resize-y">${escapeHtml(currentVal)}</textarea>`;
+      } else {
+        td.innerHTML = `<input type="text" value="${escapeHtml(currentVal)}" class="w-full px-2 py-1 text-xs rounded-lg bg-white dark:bg-slate-950 border border-indigo-500 outline-none" />`;
+      }
+
+      const input = td.querySelector('input, textarea');
+      input.focus();
+      input.select();
+
+      const commit = () => {
+        const newVal = input.value.trim();
+        if (newVal !== currentVal) {
+          item[field] = newVal;
+          saveData();
+          updateStats();
+          pushChangeToGSheet('update', item);
+        }
+        renderTable();
+      };
+
+      input.addEventListener('blur', commit);
+      input.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && !multiline) {
+          e.preventDefault();
+          input.blur();
+        }
+        if (e.key === 'Escape') {
+          renderTable();
+        }
+      });
+    }
+
+    function addNewRow() {
+      if (currentTab === 'ALL') return;
+      const newItem = {
+        id: `${currentTab.toLowerCase().replace(/\s+/g, '-')}-${Date.now()}`,
+        subject: currentTab,
+        item: 'Nouvel item',
+        title: 'Cliquez pour renseigner le titre du cours...',
+        time: '',
+        revs: [false, false, false, false, false, false, false, false, false],
+        intensity: '',
+        qcm1: '',
+        qcm2: '',
+        qcm3: '',
+        comment: ''
+      };
+      items.push(newItem);
+      saveData();
+      renderTabs();
+      updateStats();
+      renderTable();
+      showToast(`Nouvelle ligne ajoutée dans ${currentTab}`, 'success');
+      pushChangeToGSheet('add', newItem);
+    }
+
+    function confirmDeleteRow(id) {
+      const item = items.find(i => i.id === id);
+      if (!item) return;
+      openConfirmModal(
+        'Supprimer cet item ?',
+        `Voulez-vous supprimer « ${item.item || item.title} » de ${item.subject} ?`,
+        () => {
+          items = items.filter(i => i.id !== id);
+          saveData();
+          renderTabs();
+          updateStats();
+          renderTable();
+          showToast('Ligne supprimée', 'info');
+          if (item.sheetRow) {
+            pushChangeToGSheet('delete', item);
+          }
+        }
+      );
+    }
+
+    function confirmResetData() {
+      openConfirmModal(
+        'Réinitialiser les données locales ?',
+        'Toutes vos modifications locales seront remplacées par le tableau Excel initial. Continuer ?',
+        () => {
+          items = JSON.parse(JSON.stringify(INITIAL_DATA));
+          rebuildSubjectsFromItems();
+          saveData();
+          renderTabs();
+          updateStats();
+          renderTable();
+          showToast('Données réinitialisées avec succès', 'success');
+        }
+      );
+    }
+
+    // =========================================================================
+    // 7. IMPORT / EXPORT (CSV & JSON)
+    // =========================================================================
+    function exportCSV() {
+      const headers = ['Matiere', 'Item', 'Titre', 'Tps_Revision', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'Bilan', 'Intensite', 'Progression_%', 'QCM_1', 'QCM_2', 'Obs_QC', 'Commentaire'];
+      const rows = items.map(i => [
+        i.subject,
+        i.item,
+        i.title,
+        i.time,
+        ...i.revs.map(r => (r ? 'X' : '')),
+        getRevCount(i),
+        i.intensity,
+        `${getItemPct(i)}%`,
+        i.qcm1,
+        i.qcm2,
+        i.qcm3,
+        i.comment
+      ]);
+
+      const csvContent = '\uFEFF' + [headers, ...rows]
+        .map(row => row.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(';'))
+        .join('\n');
+
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `pointage_revisions_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Export CSV / Excel téléchargé !', 'success');
+    }
+
+    function exportJSON() {
+      const blob = new Blob([JSON.stringify(items, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `sauvegarde_revisions_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Sauvegarde JSON téléchargée !', 'success');
+    }
+
+    function importJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (!Array.isArray(parsed)) throw new Error('Format JSON invalide');
+          items = parsed;
+          rebuildSubjectsFromItems();
+          saveData();
+          renderTabs();
+          updateStats();
+          renderTable();
+          showToast(`${items.length} items importés avec succès !`, 'success');
+        } catch (err) {
+          showToast('Fichier JSON invalide ou corrompu.', 'error');
+        }
+        event.target.value = '';
+      };
+      reader.readAsText(file);
+    }
+
+    // =========================================================================
+    // 8. UTILITAIRES UI (TOASTS, MODALE DE CONFIRMATION, ÉCHAPPEMENT HTML)
+    // =========================================================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+
+      const styles = {
+        success: 'bg-emerald-600 text-white border-emerald-500',
+        error: 'bg-rose-600 text-white border-rose-500',
+        info: 'bg-slate-900 dark:bg-slate-800 text-white border-slate-700'
+      };
+      const icons = {
+        success: 'fa-circle-check',
+        error: 'fa-circle-exclamation',
+        info: 'fa-circle-info'
+      };
+
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-lg text-xs sm:text-sm font-medium fade-in ${styles[type] || styles.info}`;
+      toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${escapeHtml(message)}</span>`;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(6px)';
+        toast.style.transition = 'all 0.25s ease';
+        setTimeout(() => toast.remove(), 250);
+      }, 3200);
+    }
+
+    function openConfirmModal(title, message, onConfirm) {
+      const modal = document.getElementById('confirm-modal');
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+
+      const okBtn = document.getElementById('confirm-ok');
+      const cancelBtn = document.getElementById('confirm-cancel');
+
+      const close = () => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      };
+
+      okBtn.onclick = () => {
+        close();
+        onConfirm();
+      };
+      cancelBtn.onclick = close;
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // Lancement au chargement de la page
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
